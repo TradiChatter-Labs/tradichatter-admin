@@ -5,7 +5,7 @@ import {
   Users, Store, ShoppingCart, CreditCard, BarChart3, Settings, Shield,
   MessageSquare, Bell, UserCheck, Package, Menu, X, DollarSign, LogOut,
   Activity, Bot, Globe, Truck, ChevronDown, ChevronRight, Mail, Send, Filter,
-  AlertTriangle, Star, FileText, Smartphone, Database, UserX, Search,
+  AlertTriangle, Star, FileText, Smartphone, Database, UserX, Search, Phone,
 } from 'lucide-react';
 
 // ── Route label map for breadcrumbs ──────────────────────────────────────
@@ -15,6 +15,7 @@ const ROUTE_LABELS = {
   '/escrow': 'Escrow', '/payments': 'Payments', '/invoices': 'Invoices',
   '/subscription-management': 'Subscriptions', '/kyc': 'KYC',
   '/inventory': 'Inventory', '/call-management': 'Call Management',
+  '/dispute-calls': 'Dispute Calls',
   '/product-moderation': 'Product Moderation', '/reviews-management': 'Reviews',
   '/chat-moderation': 'Chat Moderation', '/user-suspension': 'User Suspension',
   '/sourcehub': 'SourceHub', '/sourcehub/suppliers': 'Suppliers',
@@ -75,6 +76,7 @@ const navGroups = [
       { name: 'KYC', href: '/kyc', icon: UserCheck },
       { name: 'Inventory', href: '/inventory', icon: Package },
       { name: 'Call Management', href: '/call-management', icon: Globe },
+      { name: 'Dispute Calls', href: '/dispute-calls', icon: Phone },
       { name: 'CRM Activity', href: '/crm-activity', icon: Users },
       { name: 'Group Buying', href: '/group-buying', icon: ShoppingCart },
       { name: 'Delivery Management', href: '/delivery-management', icon: Truck },

@@ -155,6 +155,7 @@ export default function CallManagement() {
           <option value="ongoing">Ongoing</option>
           <option value="failed">Failed</option>
           <option value="missed">Missed</option>
+          <option value="dispute">Dispute</option>
         </select>
         <button onClick={fetchCalls} className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm hover:bg-blue-700">Search</button>
       </div>
@@ -193,7 +194,12 @@ export default function CallManagement() {
               {calls.map(call => (
                 <tr key={call.id}>
                   <td className="px-6 py-4 text-sm font-mono text-gray-900">{call.id?.slice(0, 8)}</td>
-                  <td className="px-6 py-4">{call.call_type === 'video' ? <Video className="h-5 w-5 text-purple-600" /> : <Phone className="h-5 w-5 text-blue-600" />}</td>
+                  <td className="px-6 py-4">
+                    {call.room_name?.startsWith('dispute_')
+                      ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-orange-100 text-orange-800">⚖️ Dispute</span>
+                      : call.call_type === 'video' ? <Video className="h-5 w-5 text-purple-600" /> : <Phone className="h-5 w-5 text-blue-600" />
+                    }
+                  </td>
                   <td className="px-6 py-4 text-sm"><div>{call.caller_id}</div><div className="text-gray-400">→ {call.callee_id}</div></td>
                   <td className="px-6 py-4 text-sm text-gray-900">{call.duration_seconds ? `${Math.floor(call.duration_seconds / 60)}:${String(call.duration_seconds % 60).padStart(2, '0')}` : '—'}</td>
                   <td className="px-6 py-4"><span className={`px-2 py-1 text-xs font-semibold rounded-full ${statusColor(call.status)}`}>{call.status}</span></td>

@@ -26,7 +26,8 @@
     "bcryptjs": "^2.4.3",
     "jsonwebtoken": "^9.0.2",
     "node-appwrite": "^14.1.0",
-    "resend": "^3.0.0"
+    "resend": "^3.0.0",
+    "livekit-client": "^2.5.0"
   },
   "devDependencies": {
     "eslint": "^9.15.0",
