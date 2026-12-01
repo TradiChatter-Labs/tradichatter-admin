@@ -1,10 +1,11 @@
 import { grantSubscription, logAdminAction } from '../../../lib/supabaseAdmin';
+import { requireRole } from '../../../lib/apiAuth';
 
 const VALID_PLANS = ['business', 'premium'];
 const MIN_DAYS = 1;
 const MAX_DAYS = 365;
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -20,7 +21,7 @@ export default async function handler(req, res) {
   }
   if (!reason || reason.trim().length < 3) return res.status(400).json({ error: 'reason is required (min 3 characters)' });
 
-  const adminId = req.headers['x-admin-id'] || 'unknown';
+  const adminId = req.admin?.adminId || req.headers['x-admin-id'] || 'unknown';
   const ip = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
 
   const { data, error, expiresAt } = await grantSubscription(
@@ -60,3 +61,5 @@ export default async function handler(req, res) {
     business: data,
   });
 }
+
+export default requireRole('admin')(handler);

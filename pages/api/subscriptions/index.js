@@ -1,7 +1,8 @@
 // v3 — reads from businesses table (source of truth)
 import { getSubscriptions, updateSubscription, logAdminAction } from '../../../lib/supabaseAdmin';
+import { requireRole } from '../../../lib/apiAuth';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method === 'GET') {
     const { status, page = 1, limit = 50 } = req.query;
     const { data, total, error } = await getSubscriptions({
@@ -23,7 +24,7 @@ export default async function handler(req, res) {
     const { data, error } = await updateSubscription(id, updates);
     if (error) return res.status(500).json({ error: error.message });
 
-    const adminId = req.headers['x-admin-id'] || 'unknown';
+    const adminId = req.admin?.adminId || req.headers['x-admin-id'] || 'unknown';
     await logAdminAction({
       adminId,
       action: `SUBSCRIPTION_${status.toUpperCase()}`,
@@ -37,4 +38,13 @@ export default async function handler(req, res) {
   }
 
   return res.status(405).json({ error: 'Method not allowed' });
+}
+
+// GET is read-only — open to any authenticated admin
+// PATCH mutates subscription status — requires admin role
+export default async function routeHandler(req, res) {
+  if (req.method === 'PATCH') {
+    return requireRole('admin')(handler)(req, res);
+  }
+  return handler(req, res);
 }

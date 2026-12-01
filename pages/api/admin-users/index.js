@@ -1,7 +1,8 @@
 import bcrypt from 'bcryptjs';
 import { supabase, logAdminAction } from '../../../lib/supabaseAdmin';
+import { requireRole } from '../../../lib/apiAuth';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method === 'GET') {
     const { data, error } = await supabase
       .from('admin_users')
@@ -31,7 +32,7 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: error.message });
     }
 
-    const adminId = req.headers['x-admin-id'] || 'unknown';
+    const adminId = req.admin?.adminId || req.headers['x-admin-id'] || 'unknown';
     await logAdminAction({
       adminId,
       action: 'ADMIN_USER_CREATED',
@@ -64,9 +65,9 @@ export default async function handler(req, res) {
 
     if (error) return res.status(500).json({ error: error.message });
 
-    const adminId = req.headers['x-admin-id'] || 'unknown';
+    const adminId2 = req.admin?.adminId || req.headers['x-admin-id'] || 'unknown';
     await logAdminAction({
-      adminId,
+      adminId: adminId2,
       action: `ADMIN_USER_${action.toUpperCase()}`,
       entityType: 'admin_user',
       entityId: id,
@@ -84,9 +85,9 @@ export default async function handler(req, res) {
     const { error } = await supabase.from('admin_users').delete().eq('id', id);
     if (error) return res.status(500).json({ error: error.message });
 
-    const adminId = req.headers['x-admin-id'] || 'unknown';
+    const adminId3 = req.admin?.adminId || req.headers['x-admin-id'] || 'unknown';
     await logAdminAction({
-      adminId,
+      adminId: adminId3,
       action: 'ADMIN_USER_DELETED',
       entityType: 'admin_user',
       entityId: id,
@@ -99,3 +100,5 @@ export default async function handler(req, res) {
 
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default requireRole('super_admin')(handler);

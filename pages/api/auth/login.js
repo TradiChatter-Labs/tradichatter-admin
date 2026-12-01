@@ -1,21 +1,15 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { supabase } from '../../../lib/supabaseAdmin';
 
 const ADMIN_JWT_SECRET = process.env.ADMIN_JWT_SECRET || 'admin-secret-key-change-in-production';
 const MAX_LOGIN_ATTEMPTS = 5;
-const LOCKOUT_TIME = 15 * 60 * 1000; // 15 minutes
-
-// Rate limiting storage (in production, use Redis or database)
-const loginAttempts = new Map();
-const lockedAccounts = new Map();
+const LOCKOUT_MINUTES = 15;
 
 // Production security check
 if (process.env.NODE_ENV === 'production' && ADMIN_JWT_SECRET === 'admin-secret-key-change-in-production') {
   throw new Error('CRITICAL: Default admin JWT secret detected in production. Set ADMIN_JWT_SECRET environment variable.');
 }
-
-// Supabase admin lookup
-import { supabase } from '../../../lib/supabaseAdmin';
 
 async function findAdmin(email) {
   const { data, error } = await supabase
@@ -28,51 +22,59 @@ async function findAdmin(email) {
   return data;
 }
 
-// Rate limiting helper
-function checkRateLimit(ip, email) {
-  const key = `${ip}_${email}`;
-  const now = Date.now();
-  
-  // Check if account is locked
-  if (lockedAccounts.has(email)) {
-    const lockTime = lockedAccounts.get(email);
-    if (now - lockTime < LOCKOUT_TIME) {
-      return { allowed: false, reason: 'Account temporarily locked due to too many failed attempts' };
-    } else {
-      // Unlock account
-      lockedAccounts.delete(email);
-      loginAttempts.delete(key);
+// Persistent rate limiting via Supabase — survives server restarts and multi-instance deploys
+async function checkRateLimit(email) {
+  const { data } = await supabase
+    .from('admin_login_attempts')
+    .select('attempts, locked_at, last_attempt')
+    .eq('email', email.toLowerCase())
+    .single();
+
+  if (!data) return { allowed: true };
+
+  if (data.locked_at) {
+    const lockedMs = new Date(data.locked_at).getTime();
+    if (Date.now() - lockedMs < LOCKOUT_MINUTES * 60 * 1000) {
+      return { allowed: false, reason: `Account locked for ${LOCKOUT_MINUTES} minutes due to too many failed attempts.` };
     }
+    // Lockout expired — clear it
+    await supabase.from('admin_login_attempts').delete().eq('email', email.toLowerCase());
+    return { allowed: true };
   }
-  
-  // Check rate limit
-  const attempts = loginAttempts.get(key) || [];
-  const recentAttempts = attempts.filter(time => now - time < LOCKOUT_TIME);
-  
-  if (recentAttempts.length >= MAX_LOGIN_ATTEMPTS) {
-    lockedAccounts.set(email, now);
-    return { allowed: false, reason: 'Too many login attempts. Account locked for 15 minutes.' };
+
+  if (data.attempts >= MAX_LOGIN_ATTEMPTS) {
+    await supabase.from('admin_login_attempts')
+      .update({ locked_at: new Date().toISOString() })
+      .eq('email', email.toLowerCase());
+    return { allowed: false, reason: `Too many login attempts. Account locked for ${LOCKOUT_MINUTES} minutes.` };
   }
-  
+
   return { allowed: true };
 }
 
-// Log failed attempt
-function logFailedAttempt(ip, email) {
-  const key = `${ip}_${email}`;
-  const attempts = loginAttempts.get(key) || [];
-  attempts.push(Date.now());
-  loginAttempts.set(key, attempts);
-  
-  // Security logging
-  console.warn(`[ADMIN_SECURITY] Failed login attempt for ${email} from ${ip} at ${new Date().toISOString()}`);
+async function logFailedAttempt(email, ip) {
+  const email_lc = email.toLowerCase();
+  const { data } = await supabase
+    .from('admin_login_attempts')
+    .select('attempts')
+    .eq('email', email_lc)
+    .single();
+
+  const attempts = (data?.attempts || 0) + 1;
+  const locked_at = attempts >= MAX_LOGIN_ATTEMPTS ? new Date().toISOString() : null;
+
+  await supabase.from('admin_login_attempts').upsert({
+    email: email_lc,
+    attempts,
+    locked_at,
+    last_attempt: new Date().toISOString(),
+  }, { onConflict: 'email' });
+
+  console.warn(`[ADMIN_SECURITY] Failed login attempt ${attempts}/${MAX_LOGIN_ATTEMPTS} for ${email} from ${ip}`);
 }
 
-// Clear successful login attempts
-function clearAttempts(ip, email) {
-  const key = `${ip}_${email}`;
-  loginAttempts.delete(key);
-  lockedAccounts.delete(email);
+async function clearAttempts(email) {
+  await supabase.from('admin_login_attempts').delete().eq('email', email.toLowerCase());
 }
 
 export default async function handler(req, res) {
@@ -88,8 +90,8 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
-    // Check rate limiting
-    const rateLimitCheck = checkRateLimit(clientIP, email);
+    // Check rate limiting (persistent — survives restarts)
+    const rateLimitCheck = await checkRateLimit(email);
     if (!rateLimitCheck.allowed) {
       console.warn(`[ADMIN_SECURITY] Rate limit exceeded for ${email} from ${clientIP}`);
       return res.status(429).json({ error: rateLimitCheck.reason });
@@ -98,18 +100,18 @@ export default async function handler(req, res) {
     // Find admin in Supabase
     const admin = await findAdmin(email);
     if (!admin) {
-      logFailedAttempt(clientIP, email);
+      await logFailedAttempt(email, clientIP);
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
     const isValidPassword = await bcrypt.compare(password, admin.password_hash);
     if (!isValidPassword) {
-      logFailedAttempt(clientIP, email);
+      await logFailedAttempt(email, clientIP);
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
     // Clear failed attempts on successful login
-    clearAttempts(clientIP, email);
+    await clearAttempts(email);
 
     // Update last_login
     await supabase.from('admin_users').update({ last_login: new Date().toISOString() }).eq('id', admin.id);
